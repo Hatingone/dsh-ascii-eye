@@ -23,6 +23,7 @@ window.__ModuleLoader__.load({
     const SETTINGS_NS = 'asciiEyeSettings';
     const SETTINGS_KEY = 'dsh-ascii-eye#ascii-eye';
     const MAX_CANVAS_PIXELS = 8_000_000;
+    const MAX_PREVIEW_PIXELS = 1_000_000;
     const MAX_DPR = 2;
     // Keeps the eye clearly readable as artwork without competing with text
     // laid directly over it. GREY still scales every dot's opacity linearly.
@@ -39,7 +40,8 @@ window.__ModuleLoader__.load({
     const SETTINGS_COPY = {
       ru: {
         title: 'Параметры ASCII-глаза',
-        intro: 'Пять констант из Python-скетча. Настройте их ползунками и нажмите «Сохранить» — фон обновится сразу.',
+        intro: 'Пять констант из Python-скетча. Предпросмотр следует за ползунками сразу, а «Сохранить» применяет значения к фону.',
+        preview: 'Живой предпросмотр',
         dot: 'размер точки',
         dotHint: 'Шаг сетки и размер одного ASCII-знака в пикселях. Больше — крупнее и разреженнее точки.',
         petals: 'лепестки радужки',
@@ -54,8 +56,8 @@ window.__ModuleLoader__.load({
         unitSpin: ' рад/с',
         unitGrey: ' / 255',
         save: 'Сохранить',
-        discard: 'Отменить',
-        defaults: 'По умолчанию',
+        discard: 'Отменить изменения',
+        defaults: 'Значения по умолчанию',
         idle: 'Настройки сохранены.',
         unsaved: 'Есть несохранённые изменения.',
         saving: 'Сохраняю…',
@@ -66,7 +68,8 @@ window.__ModuleLoader__.load({
       },
       en: {
         title: 'ASCII eye settings',
-        intro: 'The five constants from the Python sketch. Move the sliders and select Save — the background updates right away.',
+        intro: 'The five constants from the Python sketch. The preview follows the sliders immediately; Save applies the values to the background.',
+        preview: 'Live preview',
         dot: 'dot size',
         dotHint: 'Grid spacing and size of one ASCII glyph in pixels. Larger values mean bigger, more widely spaced dots.',
         petals: 'iris petals',
@@ -93,7 +96,8 @@ window.__ModuleLoader__.load({
       },
       zh: {
         title: 'ASCII 眼睛参数',
-        intro: '来自 Python 草图的五个常量。拖动滑块后点击“保存”，背景会立即更新。',
+        intro: '来自 Python 草图的五个常量。预览会随滑块立即变化，点击“保存”后应用到背景。',
+        preview: '实时预览',
         dot: '点的大小',
         dotHint: '一个 ASCII 字符的网格间距和字号（像素）。数值越大，点越大、越稀疏。',
         petals: '虹膜花瓣',
@@ -134,7 +138,11 @@ window.__ModuleLoader__.load({
       }
       .ascii-eye-heading-block { min-width: 0; }
       .ascii-eye-heading { margin: 0; font-size: 16px; line-height: 22px; font-weight: 600; color: var(--dsw-alias-label-primary); }
-      .ascii-eye-intro { max-width: 680px; margin: 4px 0 0; color: var(--dsw-alias-label-secondary); font-size: 12px; }
+      .ascii-eye-intro { margin: 4px 0 0; color: var(--dsw-alias-label-secondary); font-size: 12px; }
+      .ascii-eye-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 330px); align-items: center; gap: 18px; }
+      .ascii-eye-preview { position: relative; height: 136px; overflow: hidden; border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); }
+      .ascii-eye-preview canvas { display: block; width: 100%; height: calc(100% - 18px); }
+      .ascii-eye-preview-label { position: absolute; right: 0; bottom: 2px; left: 0; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 16px; text-align: center; pointer-events: none; }
       .ascii-eye-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
       .ascii-eye-setting { display: flex; flex-direction: column; gap: 9px; min-width: 0; padding: 13px 15px 14px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); }
       .ascii-eye-setting-wide { grid-column: 1 / -1; }
@@ -146,6 +154,7 @@ window.__ModuleLoader__.load({
       .ascii-eye-range { width: 100%; min-height: 18px; margin: 0; accent-color: var(--dsw-alias-brand-primary); cursor: pointer; }
       .ascii-eye-range:disabled { cursor: default; opacity: 0.5; }
       .ascii-eye-range:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 3px; border-radius: 4px; }
+      .ascii-eye-range-ends { display: flex; justify-content: space-between; gap: 8px; margin-top: -5px; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 1.2; font-variant-numeric: tabular-nums; }
       .ascii-eye-hint { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
       .ascii-eye-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 2px; }
       .ascii-eye-status { flex: 1 1 210px; min-height: 20px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
@@ -162,6 +171,7 @@ window.__ModuleLoader__.load({
         .ascii-eye-settings * { scroll-behavior: auto; }
       }
       @media (max-width: 760px) {
+        .ascii-eye-top { grid-template-columns: 1fr; }
         .ascii-eye-grid { grid-template-columns: 1fr; }
         .ascii-eye-setting-wide { grid-column: auto; }
       }
@@ -314,14 +324,163 @@ window.__ModuleLoader__.load({
         : (base[0] * 0.2126 + base[1] * 0.7152 + base[2] * 0.0722) < 128;
       const dotGrey = Math.round(clamp(dark ? grey : 255 - grey, 0, 255));
       const strength = (clamp(grey, 0, 255) / 255) * DOT_OPACITY;
+      const pupil = dark
+        ? mixRgb(base, [0, 0, 0], 0.35)
+        : mixRgb([dotGrey, dotGrey, dotGrey], [0, 0, 0], 0.25);
       return {
         dark,
         base,
         ink: [dotGrey, dotGrey, dotGrey],
         inkCss: `rgb(${dotGrey}, ${dotGrey}, ${dotGrey})`,
+        pupil,
+        pupilCss: toRgbString(pupil),
         strength,
         mono,
       };
+    }
+
+    function nowMs() {
+      return typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now();
+    }
+
+    function fontFor(dot, mono) {
+      return `600 ${(dot * 1.1).toFixed(2)}px ${mono}`;
+    }
+
+    function paintStaticEye(target, colors, settings, view) {
+      const centralTint = mixRgb(colors.base, colors.ink, colors.dark ? 0.05 : 0.022);
+      const edgeTint = colors.dark
+        ? mixRgb(colors.base, [0, 0, 0], 0.15)
+        : mixRgb(colors.base, [236, 240, 244], 0.35);
+      const gradient = target.createRadialGradient(
+        view.centerX, view.centerY, 0, view.centerX, view.centerY, Math.max(view.width, view.height) * 0.72,
+      );
+      gradient.addColorStop(0, toRgbString(centralTint));
+      gradient.addColorStop(0.55, toRgbString(colors.base));
+      gradient.addColorStop(1, toRgbString(edgeTint));
+      target.fillStyle = gradient;
+      target.fillRect(0, 0, view.width, view.height);
+
+      // The pupil is a solid dark disk in both themes; the iris reserves the
+      // same radius as a gap, so none of its dots overlap the pupil.
+      const pupilRadius = settings.PUPIL * view.irisRadius;
+      if (pupilRadius > 0.25) {
+        target.beginPath();
+        target.arc(view.centerX, view.centerY, pupilRadius, 0, TAU);
+        target.fillStyle = colors.pupilCss;
+        target.fill();
+      }
+
+      target.fillStyle = colors.inkCss;
+      target.textAlign = 'center';
+      target.textBaseline = 'middle';
+      target.font = fontFor(settings.DOT, colors.mono);
+      paintDust(target, colors, settings, view);
+      paintLids(target, colors, settings, view);
+      target.globalAlpha = 1;
+    }
+
+    function paintDust(target, colors, settings, view) {
+      const step = Math.max(14, settings.DOT * 3);
+      const pupilRadius = settings.PUPIL * view.irisRadius;
+      let row = 0;
+      for (let y = step * 0.5; y < view.height; y += step, row += 1) {
+        let column = 0;
+        for (let x = step * 0.5; x < view.width; x += step, column += 1) {
+          const chance = hash2(column + 19, row + 43);
+          if (chance > 0.058) continue;
+          if (pupilRadius > 0 && Math.hypot(x - view.centerX, y - view.centerY) < pupilRadius) continue;
+          const pick = hash2(column + 71, row + 113);
+          const glyph = pick < 0.58 ? '.' : pick < 0.82 ? ',' : pick < 0.94 ? '`' : ':';
+          target.globalAlpha = colors.strength * (0.24 + chance * 4.2);
+          target.fillText(glyph, x, y);
+        }
+      }
+    }
+
+    function paintLids(target, colors, settings, view) {
+      const step = settings.DOT;
+      const columns = Math.floor(view.halfWidth / step);
+      for (let i = -columns; i <= columns; i += 1) {
+        const normalizedX = (i * step) / view.halfWidth;
+        if (Math.abs(normalizedX) > 0.985) continue;
+        const factor = Math.max(0, 1 - normalizedX * normalizedX);
+        const fade = Math.pow(factor, 0.55);
+        const row = Math.max(0, Math.round((view.lidHeight * factor) / step));
+        for (const sign of [-1, 1]) {
+          const upper = sign < 0;
+          const noise = hash2(i + (upper ? 137 : 421), upper ? 73 : 191);
+          const level = (upper ? 0.4 : 0.27) + 0.29 * fade + (noise - 0.5) * 0.16;
+          const glyph = glyphFor(level);
+          if (glyph === ' ') continue;
+          target.globalAlpha = colors.strength * ((upper ? 0.84 : 0.66) + (upper ? 0.16 : 0.14) * fade);
+          target.fillText(glyph, view.centerX + i * step, view.centerY + sign * row * step);
+        }
+      }
+    }
+
+    function forEachIrisGlyph(settings, angle, radius, visit) {
+      const step = settings.DOT;
+      const petals = settings.PETALS;
+      const pupil = settings.PUPIL;
+      const columns = Math.ceil(radius / step);
+      // Two glyphs wide at the default scale keeps these lines visible even
+      // when the grid is sparse; thicker DOT values scale with it.
+      const edgeWidth = Math.max((step * 1.25) / radius, 0.018);
+      const rimWidth = Math.max((step * 1.02) / radius, 0.015);
+      for (let j = -columns; j <= columns; j += 1) {
+        const dy = j * step;
+        for (let i = -columns; i <= columns; i += 1) {
+          const dx = i * step;
+          const radiusNorm = Math.sqrt(dx * dx + dy * dy) / radius;
+          if (radiusNorm > 0.81 || radiusNorm <= pupil) continue;
+          const phi = Math.atan2(dy, dx) - angle;
+          const c = Math.abs(Math.cos((petals * phi) / 2));
+          const boundary = 0.14 + 0.74 * Math.pow(c, 0.75) - 0.17 * Math.pow(c, 18);
+          if (radiusNorm >= boundary) continue;
+
+          const noise = hash2(i * 3 + 101, j * 5 + 57);
+          const innerGap = radiusNorm - pupil;
+          const outerGap = boundary - radiusNorm;
+          const atRim = innerGap <= rimWidth;
+          const atEdge = outerGap <= edgeWidth;
+          let level;
+          let alphaFactor;
+
+          if (atRim) {
+            level = 0.86 + 0.12 * noise;
+            alphaFactor = 0.9 + 0.1 * noise;
+          } else if (atEdge) {
+            level = 0.68 + 0.15 * c + (noise - 0.5) * 0.1;
+            alphaFactor = 0.86 + 0.14 * c;
+          } else {
+            const t = innerGap / Math.max(0.0001, boundary - pupil);
+            const rays = 0.5 + 0.5 * Math.cos(phi * petals * 4 + t * 7);
+            const crest = Math.pow(c, 6);
+            level = 0.1 + 0.28 * (1 - t) + 0.09 * rays + 0.15 * crest;
+            level *= 0.45 + 0.95 * noise;
+            level += (noise - 0.5) * 0.08;
+            alphaFactor = 0.55 + 0.45 * clamp(level, 0, 1);
+          }
+
+          const glyph = glyphFor(level);
+          if (glyph === ' ') continue;
+          visit(glyph, dx, dy, alphaFactor);
+        }
+      }
+    }
+
+    function drawIrisLayer(target, colors, settings, angle, view) {
+      target.fillStyle = colors.inkCss;
+      target.textAlign = 'center';
+      target.textBaseline = 'middle';
+      target.font = fontFor(settings.DOT, colors.mono);
+      forEachIrisGlyph(settings, angle, view.irisRadius, (glyph, dx, dy, alphaFactor) => {
+        target.globalAlpha = colors.strength * alphaFactor;
+        target.fillText(glyph, view.centerX + dx, view.centerY + dy);
+      });
     }
 
     function AsciiEyeBackground(props = {}) {
@@ -380,16 +539,6 @@ window.__ModuleLoader__.load({
         let lastPaint = 0;
         let angle = START_ANGLE;
         let reduced = Boolean(motionQuery && motionQuery.matches);
-
-        function now() {
-          return typeof performance !== 'undefined' && typeof performance.now === 'function'
-            ? performance.now()
-            : Date.now();
-        }
-
-        function fontFor(dot, mono) {
-          return `600 ${(dot * 1.1).toFixed(2)}px ${mono}`;
-        }
 
         function measureLayout() {
           let nextWidth = 1;
@@ -458,43 +607,6 @@ window.__ModuleLoader__.load({
           return true;
         }
 
-        function paintDust(target, colors) {
-          const step = Math.max(14, settings.DOT * 3);
-          let row = 0;
-          for (let y = step * 0.5; y < height; y += step, row += 1) {
-            let column = 0;
-            for (let x = step * 0.5; x < width; x += step, column += 1) {
-              const chance = hash2(column + 19, row + 43);
-              if (chance > 0.058) continue;
-              const pick = hash2(column + 71, row + 113);
-              const glyph = pick < 0.58 ? '.' : pick < 0.82 ? ',' : pick < 0.94 ? '`' : ':';
-              target.globalAlpha = colors.strength * (0.24 + chance * 4.2);
-              target.fillText(glyph, x, y);
-            }
-          }
-        }
-
-        function paintLids(target, colors) {
-          const step = settings.DOT;
-          const columns = Math.floor(halfWidth / step);
-          for (let i = -columns; i <= columns; i += 1) {
-            const normalizedX = (i * step) / halfWidth;
-            if (Math.abs(normalizedX) > 0.985) continue;
-            const factor = Math.max(0, 1 - normalizedX * normalizedX);
-            const fade = Math.pow(factor, 0.55);
-            const row = Math.max(0, Math.round((lidHeight * factor) / step));
-            for (const sign of [-1, 1]) {
-              const upper = sign < 0;
-              const noise = hash2(i + (upper ? 137 : 421), upper ? 73 : 191);
-              const level = (upper ? 0.4 : 0.27) + 0.29 * fade + (noise - 0.5) * 0.16;
-              const glyph = glyphFor(level);
-              if (glyph === ' ') continue;
-              target.globalAlpha = colors.strength * ((upper ? 0.84 : 0.66) + (upper ? 0.16 : 0.14) * fade);
-              target.fillText(glyph, centerX + i * step, centerY + sign * row * step);
-            }
-          }
-        }
-
         function paintStatic() {
           staticDirty = false;
           palette = readPalette(probe, staticContext, settings.GREY);
@@ -503,80 +615,9 @@ window.__ModuleLoader__.load({
           staticContext.globalAlpha = 1;
           staticContext.clearRect(0, 0, staticCanvas.width, staticCanvas.height);
           staticContext.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-          const centralTint = mixRgb(colors.base, colors.ink, colors.dark ? 0.05 : 0.022);
-          const edgeTint = colors.dark
-            ? mixRgb(colors.base, [0, 0, 0], 0.15)
-            : mixRgb(colors.base, [236, 240, 244], 0.35);
-          const gradient = staticContext.createRadialGradient(
-            centerX, centerY, 0, centerX, centerY, Math.max(width, height) * 0.72,
-          );
-          gradient.addColorStop(0, toRgbString(centralTint));
-          gradient.addColorStop(0.55, toRgbString(colors.base));
-          gradient.addColorStop(1, toRgbString(edgeTint));
-          staticContext.fillStyle = gradient;
-          staticContext.fillRect(0, 0, width, height);
-
-          staticContext.fillStyle = colors.inkCss;
-          staticContext.textAlign = 'center';
-          staticContext.textBaseline = 'middle';
-          staticContext.font = fontFor(settings.DOT, colors.mono);
-          paintDust(staticContext, colors);
-          paintLids(staticContext, colors);
-          staticContext.globalAlpha = 1;
-        }
-
-        function paintIris(target, colors) {
-          const step = settings.DOT;
-          const petals = settings.PETALS;
-          const pupil = settings.PUPIL;
-          const radius = irisRadius;
-          const columns = Math.ceil(radius / step);
-          // Two glyphs wide at the default scale keeps these lines visible
-          // even when the grid is sparse; thicker DOT values scale with it.
-          const edgeWidth = Math.max((step * 1.25) / radius, 0.018);
-          const rimWidth = Math.max((step * 1.02) / radius, 0.015);
-          for (let j = -columns; j <= columns; j += 1) {
-            const dy = j * step;
-            for (let i = -columns; i <= columns; i += 1) {
-              const dx = i * step;
-              const radiusNorm = Math.sqrt(dx * dx + dy * dy) / radius;
-              if (radiusNorm > 0.81 || radiusNorm <= pupil) continue;
-              const phi = Math.atan2(dy, dx) - angle;
-              const c = Math.abs(Math.cos((petals * phi) / 2));
-              const boundary = 0.14 + 0.74 * Math.pow(c, 0.75) - 0.17 * Math.pow(c, 18);
-              if (radiusNorm >= boundary) continue;
-
-              const noise = hash2(i * 3 + 101, j * 5 + 57);
-              const innerGap = radiusNorm - pupil;
-              const outerGap = boundary - radiusNorm;
-              const atRim = innerGap <= rimWidth;
-              const atEdge = outerGap <= edgeWidth;
-              let level;
-              let alphaFactor;
-
-              if (atRim) {
-                level = 0.86 + 0.12 * noise;
-                alphaFactor = 0.9 + 0.1 * noise;
-              } else if (atEdge) {
-                level = 0.68 + 0.15 * c + (noise - 0.5) * 0.1;
-                alphaFactor = 0.86 + 0.14 * c;
-              } else {
-                const t = innerGap / Math.max(0.0001, boundary - pupil);
-                const rays = 0.5 + 0.5 * Math.cos(phi * petals * 4 + t * 7);
-                const crest = Math.pow(c, 6);
-                level = 0.1 + 0.28 * (1 - t) + 0.09 * rays + 0.15 * crest;
-                level *= 0.45 + 0.95 * noise;
-                level += (noise - 0.5) * 0.08;
-                alphaFactor = 0.55 + 0.45 * clamp(level, 0, 1);
-              }
-
-              const glyph = glyphFor(level);
-              if (glyph === ' ') continue;
-              target.globalAlpha = colors.strength * alphaFactor;
-              target.fillText(glyph, centerX + dx, centerY + dy);
-            }
-          }
+          paintStaticEye(staticContext, colors, settings, {
+            width, height, centerX, centerY, halfWidth, lidHeight, irisRadius,
+          });
         }
 
         function renderFrame() {
@@ -587,11 +628,7 @@ window.__ModuleLoader__.load({
           context.clearRect(0, 0, canvas.width, canvas.height);
           context.drawImage(staticCanvas, 0, 0);
           context.setTransform(dpr, 0, 0, dpr, 0, 0);
-          context.textAlign = 'center';
-          context.textBaseline = 'middle';
-          context.font = fontFor(settings.DOT, palette.mono);
-          context.fillStyle = palette.inkCss;
-          paintIris(context, palette);
+          drawIrisLayer(context, palette, settings, angle, { centerX, centerY, irisRadius });
           context.globalAlpha = 1;
         }
 
@@ -635,7 +672,7 @@ window.__ModuleLoader__.load({
           settings = normalizeValues(currentConfig);
           staticDirty = true;
           renderFrame();
-          lastPaint = now();
+          lastPaint = nowMs();
           syncLoop();
         }
 
@@ -643,7 +680,7 @@ window.__ModuleLoader__.load({
           if (disposed) return;
           if (syncSize(false)) {
             renderFrame();
-            lastPaint = now();
+            lastPaint = nowMs();
           }
           syncLoop();
         }
@@ -659,7 +696,7 @@ window.__ModuleLoader__.load({
           }
           lastTime = 0;
           renderFrame();
-          lastPaint = now();
+          lastPaint = nowMs();
           syncLoop();
         }
 
@@ -675,7 +712,7 @@ window.__ModuleLoader__.load({
           }
           lastTime = 0;
           renderFrame();
-          lastPaint = now();
+          lastPaint = nowMs();
           syncLoop();
         }
 
@@ -685,7 +722,7 @@ window.__ModuleLoader__.load({
             if (disposed) return;
             staticDirty = true;
             renderFrame();
-            lastPaint = now();
+            lastPaint = nowMs();
             syncLoop();
           });
           themeObserver.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme', 'style'] });
@@ -719,7 +756,7 @@ window.__ModuleLoader__.load({
 
         syncSize(true);
         renderFrame();
-        lastPaint = now();
+        lastPaint = nowMs();
         syncLoop();
 
         return () => {
@@ -790,11 +827,247 @@ window.__ModuleLoader__.load({
       return Portal ? h(Portal, { key: 'portal' }, content) : h(React.Fragment, null, content);
     }
 
+    function EyePreview(props = {}) {
+      const canvasRef = React.useRef(null);
+      const probeRef = React.useRef(null);
+      const values = props.values || DEFAULTS;
+      const dot = values.DOT;
+      const petals = values.PETALS;
+      const pupil = values.PUPIL;
+      const spin = values.SPIN;
+      const grey = values.GREY;
+
+      React.useEffect(() => {
+        const canvas = canvasRef.current;
+        const probe = probeRef.current;
+        if (!canvas || !probe) return undefined;
+        let context = null;
+        try {
+          context = canvas.getContext('2d', { alpha: true });
+        } catch {
+          context = null;
+        }
+        if (!context) return undefined;
+
+        const settings = normalizeValues({ DOT: dot, PETALS: petals, PUPIL: pupil, SPIN: spin, GREY: grey });
+        const motionQuery = typeof window.matchMedia === 'function'
+          ? window.matchMedia('(prefers-reduced-motion: reduce)')
+          : null;
+        let reduced = Boolean(motionQuery && motionQuery.matches);
+        let disposed = false;
+        let raf = 0;
+        let lastTime = 0;
+        let lastPaint = 0;
+        let angle = START_ANGLE;
+        let width = 0;
+        let height = 0;
+        let dpr = 1;
+        let layout = null;
+
+        function syncPreviewSize(force) {
+          let rect = null;
+          try {
+            rect = canvas.getBoundingClientRect();
+          } catch {
+            rect = null;
+          }
+          const nextWidth = Math.max(48, Math.round(rect && rect.width > 20 ? rect.width : 300));
+          const nextHeight = Math.max(48, Math.round(rect && rect.height > 20 ? rect.height : 132));
+          let nextDpr = 1;
+          try {
+            nextDpr = Math.max(0.5, Math.min(
+              window.devicePixelRatio || 1,
+              MAX_DPR,
+              Math.sqrt(MAX_PREVIEW_PIXELS / Math.max(1, nextWidth * nextHeight)),
+            ));
+          } catch {
+            nextDpr = 1;
+          }
+          if (!force && nextWidth === width && nextHeight === height && nextDpr === dpr) return false;
+          width = nextWidth;
+          height = nextHeight;
+          dpr = nextDpr;
+          canvas.width = Math.max(1, Math.round(width * dpr));
+          canvas.height = Math.max(1, Math.round(height * dpr));
+          const halfWidth = Math.max(36, Math.min((width - 16) * 0.45, (height - 16) / 0.92));
+          layout = {
+            width,
+            height,
+            centerX: width / 2,
+            centerY: height / 2,
+            halfWidth,
+            lidHeight: halfWidth * 0.46,
+            irisRadius: halfWidth * 0.46 * 1.16,
+          };
+          return true;
+        }
+
+        function renderPreview() {
+          if (disposed || !layout) return;
+          const colors = readPalette(probe, context, settings.GREY);
+          context.setTransform(1, 0, 0, 1, 0, 0);
+          context.globalAlpha = 1;
+          context.clearRect(0, 0, canvas.width, canvas.height);
+          context.setTransform(dpr, 0, 0, dpr, 0, 0);
+          paintStaticEye(context, colors, settings, layout);
+          drawIrisLayer(context, colors, settings, angle, layout);
+          context.globalAlpha = 1;
+        }
+
+        function shouldAnimate() {
+          return !disposed && !document.hidden && !reduced && settings.SPIN > 0;
+        }
+
+        function syncLoop() {
+          if (disposed) return;
+          if (shouldAnimate()) {
+            if (raf === 0) {
+              lastTime = 0;
+              raf = requestAnimationFrame(frame);
+            }
+          } else if (raf !== 0) {
+            cancelAnimationFrame(raf);
+            raf = 0;
+          }
+        }
+
+        function frame(timestamp) {
+          raf = 0;
+          if (disposed || document.hidden) return;
+          if (!shouldAnimate()) {
+            renderPreview();
+            return;
+          }
+          if (lastTime === 0) lastTime = timestamp;
+          const delta = Math.min(0.25, Math.max(0, (timestamp - lastTime) / 1000));
+          lastTime = timestamp;
+          angle = (angle + settings.SPIN * delta) % TAU;
+          if (lastPaint === 0 || timestamp - lastPaint >= FRAME_INTERVAL - 1) {
+            renderPreview();
+            lastPaint = timestamp;
+          }
+          if (shouldAnimate()) raf = requestAnimationFrame(frame);
+        }
+
+        function onResize() {
+          if (disposed) return;
+          if (syncPreviewSize(false)) {
+            renderPreview();
+            lastPaint = nowMs();
+          }
+          syncLoop();
+        }
+
+        function onVisibilityChange() {
+          if (disposed) return;
+          if (document.hidden) {
+            if (raf !== 0) {
+              cancelAnimationFrame(raf);
+              raf = 0;
+            }
+            return;
+          }
+          lastTime = 0;
+          renderPreview();
+          lastPaint = nowMs();
+          syncLoop();
+        }
+
+        function onMotionChange(event) {
+          if (disposed) return;
+          reduced = Boolean(event && event.matches);
+          if (reduced) {
+            if (raf !== 0) {
+              cancelAnimationFrame(raf);
+              raf = 0;
+            }
+            angle = START_ANGLE;
+          }
+          lastTime = 0;
+          renderPreview();
+          lastPaint = nowMs();
+          syncLoop();
+        }
+
+        let themeObserver = null;
+        if (typeof MutationObserver !== 'undefined' && document.body) {
+          themeObserver = new MutationObserver(() => {
+            if (disposed) return;
+            renderPreview();
+            lastPaint = nowMs();
+            syncLoop();
+          });
+          themeObserver.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme', 'style'] });
+        }
+
+        let resizeObserver = null;
+        if (typeof ResizeObserver !== 'undefined') {
+          resizeObserver = new ResizeObserver(onResize);
+          resizeObserver.observe(canvas);
+        }
+        window.addEventListener('resize', onResize, { passive: true });
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        if (motionQuery) {
+          if (typeof motionQuery.addEventListener === 'function') motionQuery.addEventListener('change', onMotionChange);
+          else if (typeof motionQuery.addListener === 'function') motionQuery.addListener(onMotionChange);
+        }
+
+        syncPreviewSize(true);
+        renderPreview();
+        lastPaint = nowMs();
+        syncLoop();
+
+        return () => {
+          disposed = true;
+          if (raf !== 0) {
+            cancelAnimationFrame(raf);
+            raf = 0;
+          }
+          window.removeEventListener('resize', onResize);
+          document.removeEventListener('visibilitychange', onVisibilityChange);
+          if (motionQuery) {
+            if (typeof motionQuery.removeEventListener === 'function') motionQuery.removeEventListener('change', onMotionChange);
+            else if (typeof motionQuery.removeListener === 'function') motionQuery.removeListener(onMotionChange);
+          }
+          if (resizeObserver) resizeObserver.disconnect();
+          if (themeObserver) themeObserver.disconnect();
+          canvas.width = 0;
+          canvas.height = 0;
+        };
+      }, [dot, petals, pupil, spin, grey]);
+
+      return h(
+        React.Fragment,
+        null,
+        h('canvas', { ref: canvasRef, 'aria-hidden': true }),
+        h('span', {
+          ref: probeRef,
+          'aria-hidden': true,
+          style: {
+            position: 'absolute',
+            width: 0,
+            height: 0,
+            overflow: 'hidden',
+            visibility: 'hidden',
+            pointerEvents: 'none',
+          },
+        }),
+      );
+    }
+
     function formatValue(key, value, translate) {
       if (key === 'DOT') return `${Math.round(value)}${translate('unitPx')}`;
       if (key === 'PUPIL') return Number(value).toFixed(2);
       if (key === 'SPIN') return `${Number(value).toFixed(2)}${translate('unitSpin')}`;
       if (key === 'GREY') return `${Math.round(value)}${translate('unitGrey')}`;
+      return String(Math.round(value));
+    }
+
+    function formatBound(key, value, translate) {
+      if (key === 'DOT') return `${Math.round(value)}${translate('unitPx')}`;
+      if (key === 'PUPIL') return Number(value).toFixed(2);
+      if (key === 'SPIN') return `${Number(value)}${translate('unitSpin')}`;
+      if (key === 'GREY') return String(Math.round(value));
       return String(Math.round(value));
     }
 
@@ -911,6 +1184,12 @@ window.__ModuleLoader__.load({
               updateValue(field, event.target.value);
             },
           }),
+          h(
+            'div',
+            { className: 'ascii-eye-range-ends', 'aria-hidden': true },
+            h('span', null, formatBound(field.key, field.min, translate)),
+            h('span', null, formatBound(field.key, field.max, translate)),
+          ),
           h('p', { className: 'ascii-eye-hint', id: hintId }, translate(field.hint)),
         );
       }
@@ -926,9 +1205,23 @@ window.__ModuleLoader__.load({
         h('style', { key: 'style' }, SETTINGS_CSS),
         h(
           'div',
-          { className: 'ascii-eye-heading-block', key: 'heading' },
-          h('h3', { className: 'ascii-eye-heading' }, translate('title')),
-          h('p', { className: 'ascii-eye-intro' }, translate('intro')),
+          { className: 'ascii-eye-top', key: 'heading' },
+          h(
+            'div',
+            { className: 'ascii-eye-heading-block' },
+            h('h3', { className: 'ascii-eye-heading' }, translate('title')),
+            h('p', { className: 'ascii-eye-intro' }, translate('intro')),
+          ),
+          h(
+            'div',
+            {
+              className: 'ascii-eye-preview',
+              role: 'img',
+              'aria-label': translate('preview'),
+            },
+            h(EyePreview, { key: 'canvas', values: draft }),
+            h('span', { className: 'ascii-eye-preview-label', 'aria-hidden': true }, translate('preview')),
+          ),
         ),
         h('div', { className: 'ascii-eye-grid', key: 'grid' }, FIELD_SPECS.map(renderSetting)),
         h(

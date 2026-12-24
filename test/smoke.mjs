@@ -93,6 +93,12 @@ function createHooks() {
   return {
     React,
     queueRefs(...refs) { refQueue.push(...refs); },
+    reset() {
+      slots.clear();
+      pending = [];
+      cursor = 0;
+      refQueue = [];
+    },
     render(component, props) {
       cursor = 0;
       pending = [];
@@ -181,7 +187,8 @@ globalThis.requestAnimationFrame = callback => {
 globalThis.cancelAnimationFrame = id => { rafs.delete(id); };
 
 function createMockCanvas() {
-  const store = { draws: [], gradients: [], images: [] };
+  const store = { draws: [], gradients: [], images: [], fills: [] };
+  let pathArc = null;
   const context = {
     store,
     globalAlpha: 1,
@@ -192,6 +199,9 @@ function createMockCanvas() {
     setTransform() {},
     clearRect() {},
     fillRect() {},
+    beginPath() { pathArc = null; },
+    arc(x, y, radius) { pathArc = { x, y, radius }; },
+    fill() { if (pathArc) store.fills.push({ style: this.fillStyle, arc: { ...pathArc } }); },
     drawImage(image) { store.images.push(image); },
     fillText(text, x, y) {
       store.draws.push({ text, x, y, alpha: this.globalAlpha, fill: this.fillStyle, font: this.font });
@@ -202,7 +212,13 @@ function createMockCanvas() {
       return gradient;
     },
   };
-  const canvas = { width: 0, height: 0, getContext: () => context, store };
+  const canvas = {
+    width: 0,
+    height: 0,
+    getContext: () => context,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 330, height: 118 }),
+    store,
+  };
   return canvas;
 }
 
@@ -271,14 +287,14 @@ const fakeWindow = {
   devicePixelRatio: 1,
   matchMedia: () => motionQuery,
   getComputedStyle(element) {
-    if (element === probe) {
+    if (element && element.style) {
       return {
         get color() {
-          if (probe.style.color !== 'var(--dsw-alias-bg-base)') return '';
+          if (element.style.color !== 'var(--dsw-alias-bg-base)') return '';
           return bodyAttributes.has('data-ds-dark-theme') ? 'rgb(21, 21, 23)' : 'rgb(255, 255, 255)';
         },
         get fontFamily() {
-          return probe.style.fontFamily ? '"Cascadia Code", Consolas, monospace' : '';
+          return element.style.fontFamily ? '"Cascadia Code", Consolas, monospace' : '';
         },
       };
     }
@@ -348,7 +364,7 @@ for (const language of ['ru', 'en', 'zh']) {
   assert.ok(dict, `missing dictionary ${language}`);
   for (const key of [
     'title', 'intro', 'dot', 'dotHint', 'petals', 'petalsHint', 'pupil', 'pupilHint',
-    'spin', 'spinHint', 'grey', 'greyHint', 'save', 'discard', 'defaults', 'saved', 'failed',
+    'spin', 'spinHint', 'grey', 'greyHint', 'preview', 'save', 'discard', 'defaults', 'saved', 'failed',
   ]) assert.ok(dict[key], `missing translation ${language}.${key}`);
 }
 
@@ -432,6 +448,12 @@ assert.ok(staticContext.store.draws.every(draw => draw.text.charCodeAt(0) <= 127
 assert.ok(staticContext.store.draws.some(draw => draw.text === '#' || draw.text === '%'));
 assert.ok(staticContext.store.gradients.length >= 1);
 assert.ok(staticContext.store.gradients.at(-1).stops.some(stop => stop[1] === 'rgb(21, 21, 23)'));
+const initialPupilFill = staticContext.store.fills.at(-1);
+assert.ok(initialPupilFill, 'the pupil is painted as a solid disk');
+assert.equal(initialPupilFill.arc.x, cx);
+assert.equal(initialPupilFill.arc.y, cy);
+assert.ok(Math.abs(initialPupilFill.arc.radius - 0.32 * irisRadius) < 1e-9);
+assert.equal(initialPupilFill.style, 'rgb(14, 14, 15)');
 assert.equal(mainContext.store.images.at(-1), staticCanvas);
 
 function clearMainDraws() {
@@ -475,6 +497,7 @@ clearMainDraws();
 refs.PUPIL.set(0.5);
 assertIrisDraws(mainContext.store.draws, 7, 0.5, -Math.PI / 2 + 0.035);
 assert.ok(Math.min(...mainContext.store.draws.map(draw => Math.hypot(draw.x - cx, draw.y - cy) / irisRadius)) > 0.5);
+assert.ok(Math.abs(staticContext.store.fills.at(-1).arc.radius - 0.5 * irisRadius) < 1e-9, 'pupil fill follows PUPIL');
 
 // DOT: spacing and font size update live; the static layer is rebuilt too.
 const staticDrawsBeforeDot = staticContext.store.draws.length;
@@ -548,11 +571,13 @@ fireTheme();
 assert.ok(mainContext.store.draws.length > 100);
 assert.ok(mainContext.store.draws.every(draw => draw.fill === 'rgb(30, 30, 30)'), 'light theme mirrors GREY=225 to 30');
 assert.ok(staticContext.store.gradients.at(-1).stops.some(stop => stop[1] === 'rgb(255, 255, 255)'));
+assert.equal(staticContext.store.fills.at(-1).style, 'rgb(23, 23, 23)', 'the pupil stays dark on light themes');
 bodyAttributes.add('data-ds-dark-theme');
 clearMainDraws();
 fireTheme();
 assert.ok(mainContext.store.draws.every(draw => draw.fill === 'rgb(225, 225, 225)'));
 assert.ok(staticContext.store.gradients.at(-1).stops.some(stop => stop[1] === 'rgb(21, 21, 23)'));
+assert.equal(staticContext.store.fills.at(-1).style, 'rgb(14, 14, 15)');
 assert.equal(rafs.size, 1, 'theme changes keep the running animation intact');
 
 // Resizing updates both canvases and recentres the eye on the main column.
@@ -639,6 +664,11 @@ for (const input of rangeInputs) {
   assert.equal(input.props.disabled, false);
 }
 assert.ok(findAll(settingsTree, node => node.type === 'label' && node.props.htmlFor === 'ascii-eye-dot').length === 1);
+assert.ok(findAll(settingsTree, node => node.props.className === 'ascii-eye-preview').length === 1, 'settings page has a live preview');
+const rangeEndRows = findAll(settingsTree, node => node.props.className === 'ascii-eye-range-ends');
+assert.equal(rangeEndRows.length, 5);
+assert.deepEqual(rangeEndRows[0].children.flatMap(node => node.children), ['3 px', '12 px']);
+assert.deepEqual(rangeEndRows.find((_, index) => getRanges()[index].props['data-setting'] === 'PUPIL').children.flatMap(node => node.children), ['0.00', '1.00']);
 assert.equal(statusText(), settingsCopy.idle);
 assert.equal(buttonByText(settingsCopy.save).props.disabled, true);
 assert.equal(buttonByText(settingsCopy.discard).props.disabled, true);
@@ -700,6 +730,55 @@ assert.ok(buttonByText(settingsCopy.save).props.disabled === true);
 assert.equal(statusText(), settingsCopy.locked);
 
 settingsHooks.cleanupAll();
+
+// The live preview uses the same shared drawing functions and follows draft
+// values (not only the saved Host configuration).
+const previewHooks = createHooks();
+const previewPlugin = entry.factory(name => {
+  assert.equal(name, 'react');
+  return previewHooks.React;
+});
+let previewSettingsComponent;
+previewPlugin.apply({
+  effect(fn) { return fn(); },
+  locale: { register() { return () => {}; } },
+  slots: {
+    inject(_name, callback) { return callback(); },
+    register(options, component) {
+      if (options.name === 'plugins.row.config') previewSettingsComponent = component;
+      return () => {};
+    },
+  },
+}, refs);
+const previewSettingsTree = previewHooks.render(previewSettingsComponent, { t: key => settingsCopy[key] || key });
+const previewNode = findAll(previewSettingsTree, node => typeof node.type === 'function' && node.props.values)[0];
+assert.equal(previewNode.type.name, 'EyePreview');
+previewHooks.reset();
+const previewCanvas = createMockCanvas();
+const previewProbe = { style: { color: '', fontFamily: '' } };
+previewHooks.queueRefs({ current: previewCanvas }, { current: previewProbe });
+previewHooks.render(previewNode.type, { values: previewNode.props.values });
+const previewCleanups = previewHooks.runEffects();
+assert.equal(previewCleanups.length, 1);
+assert.equal(rafs.size, 1, 'the live preview animates independently');
+assert.equal(previewCanvas.width, 330);
+assert.equal(previewCanvas.height, 118);
+const previewContext = previewCanvas.getContext();
+assert.ok(previewContext.store.draws.length > 20);
+assert.ok(previewContext.store.draws.every(draw => draw.text.charCodeAt(0) <= 127));
+assert.ok(previewContext.store.fills.at(-1).arc.radius > 5, 'preview paints the pupil');
+const previewSignature = draws => draws.map(draw => `${draw.text}${draw.x.toFixed(1)}:${draw.y.toFixed(1)}`).join('|');
+const previewDefaultSignature = previewSignature(previewContext.store.draws);
+previewContext.store.draws.length = 0;
+previewContext.store.fills.length = 0;
+previewHooks.render(previewNode.type, { values: { ...defaults, PETALS: 7 } });
+previewHooks.runEffects();
+assert.equal(rafs.size, 1);
+assert.ok(previewContext.store.draws.length > 20, 'unsaved PETALS change redraws the preview');
+assert.notEqual(previewSignature(previewContext.store.draws), previewDefaultSignature);
+previewHooks.cleanupAll();
+assert.equal(rafs.size, 0);
+
 for (const { dispose } of lifecycle) dispose();
 assert.equal(localeRegistration.disposed, true);
 assert.deepEqual(disposedSlots.sort(), ['plugins.row.config', 'shell.overlay']);

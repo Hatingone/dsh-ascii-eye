@@ -6,9 +6,10 @@ An ambient visual plugin for [DeepSeek Harness](https://github.com/deepseek-ai/d
 
 ## Features
 
-- An almond-shaped eyelid and a five-petal iris built from tiny ASCII glyphs, with a dark pupil at the centre.
+- An almond-shaped eyelid and a five-petal iris built from tiny ASCII glyphs, with a solid dark pupil that stays dark in both themes.
 - Iris rotation follows the `SPIN` constant in real time; `0` stops it.
 - Five live settings: `DOT`, `PETALS`, `PUPIL`, `SPIN` and `GREY`.
+- A compact live preview on the settings page follows unsaved slider changes, so the whole eye stays visible while you tune it.
 - Click-through background layer: it sits below the app, never above it, and does not capture the pointer.
 - Follows the active light or dark theme. On a light theme the gray dot shade is mirrored (`255 - GREY`) so contrast stays visible.
 - Respects `prefers-reduced-motion`: rotation stops and the iris rests upright. Hides the animation work while the document is hidden.
@@ -40,11 +41,11 @@ Open **Plugins → ASCII eye background → Configure** (in the Russian UI: **П
 | --- | --- | --- | --- |
 | `DOT` | Size and grid spacing of one ASCII dot, in pixels | 3–12 | 5 |
 | `PETALS` | Number of petals in the iris outline | 3–12 | 5 |
-| `PUPIL` | Radius of the dark pupil as a fraction of the iris radius | 0–1 | 0.32 |
+| `PUPIL` | Radius of the solid dark pupil as a fraction of the iris radius | 0–1 | 0.32 |
 | `SPIN` | Iris rotation speed, radians per second (`0` stops it) | 0–0.8 | 0.14 |
 | `GREY` | Brightness of the dots, 20–255 | 20–255 | 225 |
 
-Move a slider and select **Save**. The values are written to the plugin's entry in the DSH profile and the eye updates immediately — no restart is needed. **Discard** restores the saved values, and **Reset to defaults** fills in the five defaults above.
+Each slider shows its lower and upper bounds underneath, and the live preview at the top of the page follows the sliders before anything is saved. Select **Save** to write the values to the plugin's entry in the DSH profile and apply them to the background immediately — no restart is needed. **Discard** restores the saved values, and **Reset to defaults** fills in the five defaults above. In the Russian UI these buttons are **Сохранить**, **Отменить изменения** and **Значения по умолчанию**.
 
 The petal boundary follows the sketch's formula:
 
@@ -59,11 +60,11 @@ The iris is the region between the pupil and this boundary; points outside it ar
 - The client half registers one entry in `shell.overlay` for its lifecycle and routes that entry through `useDocumentPortal()`. This places the fixed canvas behind `#root` at `z-index: -1`; it is `pointer-events: none` and never steals focus or clicks. A high-refresh drawing loop runs at about 30 fps, caches the static background (base gradient, dust and eyelids), and redraws only the iris over it.
 - While the eye is mounted, a small global stylesheet makes the AppFrame, the centre column wrapper and the Conversation root transparent through the renderer's `data-slot` seams. The sidebar, cards, composer, code blocks, menus and dialogs keep their own theme surfaces, so the interface stays readable and the stylesheet removes itself with the canvas. Other main panels that paint an opaque background remain readable and simply cover the eye there.
 - `Config` in `index.js` validates all five values in the Host and marks them `volatile`, so the running client receives changes without a profile restart. The client subscribes to each config reference directly; the canvas updates as soon as a save lands.
-- The background colour comes from `--dsw-alias-bg-base`; dot colour is derived from `GREY` (mirrored in light mode). Device pixel ratio is capped at 2 and the canvas pixel budget is 8,000,000, which keeps huge windows and high-DPI displays bounded.
+- The background colour comes from `--dsw-alias-bg-base`; dot colour is derived from `GREY` (mirrored in light mode), and the pupil is a solid dark disk so it reads as a pupil in either theme. Device pixel ratio is capped at 2 and the canvas pixel budget is 8,000,000, which keeps huge windows and high-DPI displays bounded.
 
 ## Development
 
-The package is plain JavaScript with no build step. The smoke test uses a small DOM/Canvas/DOM-hook harness to check registration, the `Config` schema, the iris geometry formula, animation, live setting updates, reduced motion, visibility, theme mirroring, resizing, cleanup, and the settings form's save/discard/reset/error flow.
+The package is plain JavaScript with no build step. The smoke test uses a small DOM/Canvas/DOM-hook harness to check registration, the `Config` schema, the iris geometry formula, the static layers and pupil fill, animation, live setting updates, reduced motion, visibility, theme mirroring, resizing, cleanup, and the settings form's save/discard/reset/error flow. The live preview and the settings flow are also exercised in the running DSH window.
 
 ```sh
 git clone https://github.com/Hatingone/dsh-ascii-eye.git

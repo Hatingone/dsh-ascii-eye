@@ -12,7 +12,7 @@ An ambient visual plugin for [DeepSeek Harness](https://github.com/deepseek-ai/d
 - A compact live preview on the settings page follows unsaved slider changes, so the whole eye stays visible while you tune it.
 - Click-through background layer: it sits below the app, never above it, and does not capture the pointer.
 - Follows the active light or dark theme. On a light theme the gray dot shade is mirrored (`255 - GREY`) so contrast stays visible.
-- Respects `prefers-reduced-motion`: rotation stops and the iris rests upright. Hides the animation work while the document is hidden.
+- `SPIN` alone controls rotation; even when the OS asks for reduced motion, the explicit speed setting still drives the eye. Set it to `0` to stop. Hides the animation work while the document is hidden.
 - Runs locally: no network requests, no access to session content, no extra runtime dependencies.
 
 ## Requirements
@@ -64,7 +64,7 @@ The iris is the region between the pupil and this boundary; points outside it ar
 
 ## Development
 
-The package is plain JavaScript with no build step. The smoke test uses a small DOM/Canvas/DOM-hook harness to check registration, the `Config` schema, the iris geometry formula, the static layers and pupil fill, animation, live setting updates, reduced motion, visibility, theme mirroring, resizing, cleanup, and the settings form's save/discard/reset/error flow. The live preview and the settings flow are also exercised in the running DSH window.
+The package is plain JavaScript with no build step. The smoke test uses a small DOM/Canvas/DOM-hook harness to check registration, the `Config` schema, the iris geometry formula, the static layers and pupil fill, animation, live setting updates, the reduced-motion override, visibility, theme mirroring, resizing, cleanup, and the settings form's save/discard/reset/error flow. The live preview and the settings flow are also exercised in the running DSH window.
 
 ```sh
 git clone https://github.com/Hatingone/dsh-ascii-eye.git

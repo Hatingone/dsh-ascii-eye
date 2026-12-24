@@ -229,7 +229,9 @@ const createdCanvases = [];
 const windowEvents = createEvents();
 const documentEvents = createEvents();
 const motionListeners = new Set();
-let reducedMotion = false;
+// The host OS on the reproducing machine reports reduced motion. SPIN must
+// remain the only switch that pauses the artwork.
+let reducedMotion = true;
 let hidden = false;
 const motionQuery = {
   get matches() { return reducedMotion; },
@@ -396,7 +398,7 @@ assert.equal(rafs.size, 1, 'spin should start a requestAnimationFrame loop');
 for (const key of Object.keys(defaults)) assert.equal(refs[key].listenerCount(), 1, `${key} should be subscribed`);
 assert.ok(windowEvents.count('resize') === 1);
 assert.ok(documentEvents.count('visibilitychange') === 1);
-assert.equal(motionListeners.size, 1);
+assert.equal(motionListeners.size, 0, 'system reduced-motion must not control the artwork');
 assert.equal(resizeObservers.length, 1);
 assert.equal(resizeObservers[0].target, mainArea);
 assert.equal(mutationObservers.length, 1);
@@ -535,26 +537,15 @@ assert.equal(rafs.size, 1);
 assert.ok(mainContext.store.draws.every(draw => draw.alpha <= 0.26 + 1e-9));
 assert.ok(mainContext.store.draws.some(draw => draw.alpha > 0.22));
 
-// Reduced motion freezes the iris at its initial angle and cancels its loop.
-function fireMotion(value) {
-  reducedMotion = value;
-  for (const fn of [...motionListeners]) fn({ matches: value });
-}
-clearMainDraws();
-fireMotion(true);
-assert.equal(rafs.size, 0);
-const reducedDraws = [...mainContext.store.draws];
-assert.ok(reducedDraws.length > 100);
-// Reduced motion resets the iris to its initial, upright angle.
-assertIrisDraws(reducedDraws, 5, 0.32, -Math.PI / 2);
-assert.ok(refs.GREY.listenerCount() === 1, 'settings still work while motion is reduced');
-clearMainDraws();
-refs.GREY.set(200);
-assert.ok(mainContext.store.draws.length > 100);
-assert.equal(rafs.size, 0, 'a setting change does not restart motion under reduced-motion');
-refs.GREY.set(225);
-fireMotion(false);
+// Even when the OS reports prefers-reduced-motion, SPIN alone decides whether
+// the iris turns: the loop stays alive and renders a new angle.
+assert.equal(reducedMotion, true, 'matchMedia should report the reproducing machine preference');
 assert.equal(rafs.size, 1);
+clearMainDraws();
+flushFrame(500);
+assert.equal(rafs.size, 1);
+assert.ok(mainContext.store.draws.length > 100);
+assertIrisDraws(mainContext.store.draws, 5, 0.32, -Math.PI / 2 + 0.07);
 
 // Visibility: hidden documents stop the loop, becoming visible renders and resumes.
 hidden = true;
@@ -599,7 +590,6 @@ assert.equal(rafs.size, 0);
 for (const key of Object.keys(defaults)) assert.equal(refs[key].listenerCount(), 0);
 assert.equal(windowEvents.count('resize'), 0);
 assert.equal(documentEvents.count('visibilitychange'), 0);
-assert.equal(motionListeners.size, 0);
 assert.equal(resizeObservers[0].disconnected, true);
 assert.equal(mutationObservers[0].disconnected, true);
 assert.equal(mainCanvas.width, 0);

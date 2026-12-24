@@ -49,7 +49,7 @@ window.__ModuleLoader__.load({
         pupil: 'радиус зрачка',
         pupilHint: 'Радиус тёмного зрачка в долях радиуса радужки: от 0 до 1.',
         spin: 'скорость вращения',
-        spinHint: 'Скорость в радианах в секунду. 0 — остановить вращение. При системном уменьшении движения вращение отключается.',
+        spinHint: 'Скорость вращения в радианах в секунду. 0 — остановить. Вращение управляется только этим параметром.',
         grey: 'яркость точек',
         greyHint: 'Яркость ASCII-точек от 20 до 255. В светлой теме оттенок зеркально инвертируется, чтобы глаз оставался виден.',
         unitPx: ' px',
@@ -77,7 +77,7 @@ window.__ModuleLoader__.load({
         pupil: 'pupil radius',
         pupilHint: 'Radius of the dark pupil as a fraction of the iris radius: from 0 to 1.',
         spin: 'rotation speed',
-        spinHint: 'Rotation in radians per second. Set it to 0 to stop the rotation. System reduced-motion preference also stops it.',
+        spinHint: 'Rotation speed in radians per second. Set it to 0 to stop. This setting controls rotation on its own.',
         grey: 'dot brightness',
         greyHint: 'Brightness of the ASCII dots from 20 to 255. On a light theme the shade is mirrored so the eye stays visible.',
         unitPx: ' px',
@@ -105,7 +105,7 @@ window.__ModuleLoader__.load({
         pupil: '瞳孔半径',
         pupilHint: '黑色瞳孔半径与虹膜半径之比：0 到 1。',
         spin: '旋转速度',
-        spinHint: '旋转速度（弧度/秒）。设为 0 可停止旋转；系统开启“减少动态效果”时也会停止。',
+        spinHint: '旋转速度（弧度/秒）。设为 0 可停止旋转。旋转只由此参数控制。',
         grey: '点的亮度',
         greyHint: 'ASCII 点的亮度，范围 20 到 255。浅色主题会镜像该灰度，让眼睛依然可见。',
         unitPx: ' px',
@@ -167,9 +167,6 @@ window.__ModuleLoader__.load({
       .ascii-eye-button:disabled { opacity: 0.45; cursor: default; }
       .ascii-eye-button-primary { border-color: var(--dsw-alias-brand-primary); background: var(--dsw-alias-brand-primary); color: var(--dsw-alias-bg-base); font-weight: 600; }
       .ascii-eye-button-primary:hover:not(:disabled) { background: var(--dsw-alias-brand-primary); opacity: 0.9; }
-      @media (prefers-reduced-motion: reduce) {
-        .ascii-eye-settings * { scroll-behavior: auto; }
-      }
       @media (max-width: 760px) {
         .ascii-eye-top { grid-template-columns: 1fr; }
         .ascii-eye-grid { grid-template-columns: 1fr; }
@@ -519,9 +516,6 @@ window.__ModuleLoader__.load({
         if (!staticCanvas || !staticContext) return undefined;
 
         const currentConfig = { DOT: dotRef, PETALS: petalsRef, PUPIL: pupilRef, SPIN: spinRef, GREY: greyRef };
-        const motionQuery = typeof window.matchMedia === 'function'
-          ? window.matchMedia('(prefers-reduced-motion: reduce)')
-          : null;
         let settings = normalizeValues(currentConfig);
         let palette = null;
         let width = 0;
@@ -538,7 +532,6 @@ window.__ModuleLoader__.load({
         let lastTime = 0;
         let lastPaint = 0;
         let angle = START_ANGLE;
-        let reduced = Boolean(motionQuery && motionQuery.matches);
 
         function measureLayout() {
           let nextWidth = 1;
@@ -633,7 +626,7 @@ window.__ModuleLoader__.load({
         }
 
         function shouldAnimate() {
-          return !disposed && !document.hidden && !reduced && settings.SPIN > 0;
+          return !disposed && !document.hidden && settings.SPIN > 0;
         }
 
         function syncLoop() {
@@ -700,22 +693,6 @@ window.__ModuleLoader__.load({
           syncLoop();
         }
 
-        function onMotionChange(event) {
-          if (disposed) return;
-          reduced = Boolean(event && event.matches);
-          if (reduced) {
-            if (raf !== 0) {
-              cancelAnimationFrame(raf);
-              raf = 0;
-            }
-            angle = START_ANGLE;
-          }
-          lastTime = 0;
-          renderFrame();
-          lastPaint = nowMs();
-          syncLoop();
-        }
-
         let themeObserver = null;
         if (typeof MutationObserver !== 'undefined' && document.body) {
           themeObserver = new MutationObserver(() => {
@@ -742,10 +719,6 @@ window.__ModuleLoader__.load({
         }
         window.addEventListener('resize', onResize, { passive: true });
         document.addEventListener('visibilitychange', onVisibilityChange);
-        if (motionQuery) {
-          if (typeof motionQuery.addEventListener === 'function') motionQuery.addEventListener('change', onMotionChange);
-          else if (typeof motionQuery.addListener === 'function') motionQuery.addListener(onMotionChange);
-        }
         const stopSettingListeners = [
           subscribeSetting(dotRef, reloadSettings),
           subscribeSetting(petalsRef, reloadSettings),
@@ -768,10 +741,6 @@ window.__ModuleLoader__.load({
           for (const stop of stopSettingListeners) stop();
           window.removeEventListener('resize', onResize);
           document.removeEventListener('visibilitychange', onVisibilityChange);
-          if (motionQuery) {
-            if (typeof motionQuery.removeEventListener === 'function') motionQuery.removeEventListener('change', onMotionChange);
-            else if (typeof motionQuery.removeListener === 'function') motionQuery.removeListener(onMotionChange);
-          }
           if (resizeObserver) resizeObserver.disconnect();
           if (themeObserver) themeObserver.disconnect();
           canvas.width = 0;
@@ -850,10 +819,6 @@ window.__ModuleLoader__.load({
         if (!context) return undefined;
 
         const settings = normalizeValues({ DOT: dot, PETALS: petals, PUPIL: pupil, SPIN: spin, GREY: grey });
-        const motionQuery = typeof window.matchMedia === 'function'
-          ? window.matchMedia('(prefers-reduced-motion: reduce)')
-          : null;
-        let reduced = Boolean(motionQuery && motionQuery.matches);
         let disposed = false;
         let raf = 0;
         let lastTime = 0;
@@ -915,7 +880,7 @@ window.__ModuleLoader__.load({
         }
 
         function shouldAnimate() {
-          return !disposed && !document.hidden && !reduced && settings.SPIN > 0;
+          return !disposed && !document.hidden && settings.SPIN > 0;
         }
 
         function syncLoop() {
@@ -973,22 +938,6 @@ window.__ModuleLoader__.load({
           syncLoop();
         }
 
-        function onMotionChange(event) {
-          if (disposed) return;
-          reduced = Boolean(event && event.matches);
-          if (reduced) {
-            if (raf !== 0) {
-              cancelAnimationFrame(raf);
-              raf = 0;
-            }
-            angle = START_ANGLE;
-          }
-          lastTime = 0;
-          renderPreview();
-          lastPaint = nowMs();
-          syncLoop();
-        }
-
         let themeObserver = null;
         if (typeof MutationObserver !== 'undefined' && document.body) {
           themeObserver = new MutationObserver(() => {
@@ -1007,10 +956,6 @@ window.__ModuleLoader__.load({
         }
         window.addEventListener('resize', onResize, { passive: true });
         document.addEventListener('visibilitychange', onVisibilityChange);
-        if (motionQuery) {
-          if (typeof motionQuery.addEventListener === 'function') motionQuery.addEventListener('change', onMotionChange);
-          else if (typeof motionQuery.addListener === 'function') motionQuery.addListener(onMotionChange);
-        }
 
         syncPreviewSize(true);
         renderPreview();
@@ -1025,10 +970,6 @@ window.__ModuleLoader__.load({
           }
           window.removeEventListener('resize', onResize);
           document.removeEventListener('visibilitychange', onVisibilityChange);
-          if (motionQuery) {
-            if (typeof motionQuery.removeEventListener === 'function') motionQuery.removeEventListener('change', onMotionChange);
-            else if (typeof motionQuery.removeListener === 'function') motionQuery.removeListener(onMotionChange);
-          }
           if (resizeObserver) resizeObserver.disconnect();
           if (themeObserver) themeObserver.disconnect();
           canvas.width = 0;

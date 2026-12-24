@@ -1,6 +1,6 @@
 {
   "name": "dsh-ascii-eye",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "An animated ASCII eye painting the DeepSeek Harness workspaces as a quiet, click-through background, with live settings for the DOT, PETALS, PUPIL, SPIN and GREY constants.",
   "license": "MIT",
   "author": "Hatingone",

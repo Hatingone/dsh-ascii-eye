@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ASCII eye background",
+    "description": "Paints a slowly rotating ASCII eye behind the Harness workspace. The iris follows the formula from the Python sketch, with DOT, PETALS, PUPIL, SPIN and GREY as live settings on this plugin's page: DOT sets the dot size in pixels, PETALS the number of iris petals, PUPIL the radius of the dark pupil, SPIN the rotation in radians per second and GREY the dot brightness. The background is click-through, adapts to light and dark themes, and stops rotating when the system requests reduced motion. It runs locally without network requests. Use the switch here to turn it on or off."
+  }
+}
